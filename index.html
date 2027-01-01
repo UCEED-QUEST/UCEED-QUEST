@@ -905,17 +905,17 @@ $("[data-m]").onclick=async e=>{const b=e.target;b.disabled=true;$("[role=status
 
 /* exam gate */
 const begin=()=>need("Start Open Mock",async u=>{let r,done,d;try{r=await getReg(u);if(!r)return register();const X=db().collection("exams").doc("n2");done=(await X.collection("sub").doc(u.uid).get()).exists;d=(await X.get()).data()}catch(e){return panel("Start mock",`<p>${why(e)}</p>`)}
-if(done)return panel("Start mock","<p>You have already submitted this mock. Results will be announced after the exam.</p>");
+if(done)return panel("Start mock","<p>You have already submitted this mock. Results will be out soon. You will be informed by email.</p>");
 if(!localStorage.getItem("nift_ai1_"+u.uid)&&await published().catch(()=>0))return panel("Start mock","<p>Results have been announced, so this mock is closed.</p>");
 if(Date.now()<start())return panel("Start mock",`<p>The mock starts on <b>${when(start())}</b>. Keep your admit card ready.</p>`);
 const saved=localStorage.getItem("nift_ai1_"+u.uid);
 if(Date.now()>close()&&!saved)return panel("Start mock","<p>The exam window has closed.</p>");
 if(!d?.live&&!saved)return panel("Start mock","<p>The paper has not been opened yet. Wait a minute and press Start mock again.</p>");
-panel("Enter your roll number",`<p>Type the roll number printed on your admit card.</p><form><input name=roll placeholder=AIMT27-XXXXXX maxlength=13 autocomplete=off autocapitalize=characters> <button class=on>Verify and continue</button></form><p role=alert></p>`);
+panel("Enter your roll number",`<p>Type the roll number printed on your admit card.</p><form><input name=roll placeholder=AIMT27-XXXXXX maxlength=20 autocomplete=off autocapitalize=characters> <button class=on>Verify and continue</button></form><p role=alert></p>`);
 $("form").onsubmit=e=>{e.preventDefault();if(e.target.roll.value.trim().toUpperCase()!==r.roll)return $("[role=alert]").textContent="That roll number does not match this account's admit card.";shut();Nift.pass(u.uid)}});
 
 /* leaderboard */
-const board=()=>need("Leaderboard",async u=>{let m,rows;try{m=(await C("aimt_meta").doc("stats").get()).data();if(!m?.published)return panel("Leaderboard","<p>Results are not announced yet.</p>");rows=(await C("aimt_board").get()).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return panel("Leaderboard",`<p>${why(e)}</p>`)}
+const board=()=>need("Leaderboard",async u=>{let m,rows;try{m=(await C("aimt_meta").doc("stats").get()).data();if(!m?.published)return panel("Leaderboard","<p>Results will be out soon. You will be informed by email.</p>");rows=(await C("aimt_board").get()).docs.map(d=>({id:d.id,...d.data()}))}catch(e){return panel("Leaderboard",`<p>${why(e)}</p>`)}
 rows.sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name));const mine=rows.find(r=>r.id===u.uid);
 panel("Leaderboard",`<div class=st>${[["Registered",m.registered],["Gave the mock",m.appeared],["Top score",m.top],["Average",m.avg]].map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join("")}</div>
 ${mine?`<p class=ok>Your rank: <b>${mine.rank}</b> of ${m.appeared} · Score ${mine.total}/100 · ${mine.right} correct, ${mine.wrong} wrong<br>English ${mine.e} · Quantitative ${mine.q} · Reasoning ${mine.r} · GK ${mine.g}</p>`:""}
@@ -934,41 +934,31 @@ await loadCfg();const u=firebase.auth().currentUser;let r,done,pub;
 try{pub=(await C("aimt_meta").doc("stats").get()).data()?.published}catch(e){}
 try{if(u?.email){r=await getReg(u);if(r)done=(await db().collection("exams").doc("n2").collection("sub").doc(u.uid).get()).exists}}catch(e){}
 const lb=pub?B("Leaderboard","board",1):"";
-if(r)paint(pub?"Results are out":done?"Submitted. Results will be announced after the exam":"Registered · Roll no. "+esc(r.roll),(done||pub?"":B("Start mock","begin"))+B("Admit card","card",1)+lb);
+if(r)paint(pub?"Results are out":done?"Submitted. Results will be out soon. You will be informed by email.":"Registered · Roll no. "+esc(r.roll),(done||pub?"":B("Start mock","begin"))+B("Admit card","card",1)+lb);
 else if(pub||Date.now()>close())paint(pub?"Results are out":"Registration closed",lb);
 else paint("Registration open · free",B("Register","register")+B("Already registered? Sign in","card",1))}
 
 /* admin */
-const getOff=async()=>(await C("aimt_meta").doc("offline").get()).data()?.list||[];
-function parseOff(text){const max=[40,20,15,25],seen=new Set();return text.split("\n").map(l=>l.trim()).filter(Boolean).map((l,i)=>{const p=l.split(",").map(x=>x.trim()),bad=m=>{throw Error(`Line ${i+1}: ${m}`)};
-if(p.length!==6||!p[0]||!p[1])bad("use Name, City, English, Quant, Reasoning, GK");
-const m=p.slice(2).map((v,j)=>{const n=Number(v);if(v===""||!Number.isInteger(n*4)||n>max[j]||n<-max[j]/4)bad("check the marks (English 40, Quant 20, Reasoning 15, GK 25)");return n});
-const k=(p[0]+"|"+p[1]).toLowerCase();if(seen.has(k))bad("this student is listed twice");seen.add(k);return{name:p[0].slice(0,40),city:p[1].slice(0,30),e:m[0],q:m[1],r:m[2],g:m[3]}})}
 async function publish(say){say("Reading submissions…");const key=(await Nift.aiKey()).a;await loadCfg();
 const[S,R]=await Promise.all([db().collection("exams").doc("n2").collection("sub").get(),C("aimt_reg").get()]),reg={};R.docs.forEach(d=>reg[d.id]=d.data());
 const rows=S.docs.filter(d=>reg[d.id]).map(d=>{const a=String(d.data().a),s=[0,0,0,0];let right=0,wrong=0;for(let i=0;i<100;i++){const v=a[i];if(!v||v==="-")continue;const ok=v===key[i];ok?right++:wrong++;s[i<40?0:i<60?1:i<75?2:3]+=ok?1:-.25}const g=reg[d.id];return{id:d.id,name:g.name,city:g.city,e:s[0],q:s[1],r:s[2],g:s[3],right,wrong,total:right-wrong*.25}});
-const off=await getOff();off.forEach((o,i)=>rows.push({...o,id:"pdf_"+i,name:o.name,right:null,wrong:null,total:o.e+o.q+o.r+o.g}));
-if(!rows.length)throw Error("No submissions or PDF results yet.");
+
+if(!rows.length)throw Error("No submissions yet.");
 rows.forEach(r=>r.rank=1+rows.filter(x=>x.total>r.total).length);
 say("Publishing "+rows.length+" results…");const old=(await C("aimt_board").get()).docs.filter(d=>!rows.some(r=>r.id===d.id));
 const ops=[...rows.map(({id,...d})=>b=>b.set(C("aimt_board").doc(id),d)),...old.map(d=>b=>b.delete(C("aimt_board").doc(d.id)))];
 for(let i=0;i<ops.length;i+=400){const b=db().batch();ops.slice(i,i+400).forEach(f=>f(b));await b.commit()}
-await C("aimt_meta").doc("stats").set({published:true,registered:R.docs.length+off.length,appeared:rows.length,top:Math.max(...rows.map(r=>r.total)),avg:Math.round(rows.reduce((a,r)=>a+r.total,0)/rows.length*100)/100,at:Date.now()});
+await C("aimt_meta").doc("stats").set({published:true,registered:R.docs.length,appeared:rows.length,top:Math.max(...rows.map(r=>r.total)),avg:Math.round(rows.reduce((a,r)=>a+r.total,0)/rows.length*100)/100,at:Date.now()});
 return rows.length}
 const local=t=>new Date(t+198e5).toISOString().slice(0,16);
 async function admin(parent){const c=document.createElement("div");c.className="card";parent.prepend(c);await loadCfg();
 c.innerHTML=`<h3>Open Mock: registration and results</h3><p data-count>Loading…</p>
 <p><label>Exam start (IST) <input type=datetime-local value="${local(start())}"></label><br><label>Email script URL <input type=url placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.mail||"")}" style="width:100%"></label></p>
 <div class=bar><button class=btn data-save>Save settings</button><button class="btn soft" data-csv>Download registrations</button></div>
-<p><label>PDF students, one per line: Name, City, English, Quant, Reasoning, GK<br><textarea data-off rows=8 style="width:100%"></textarea></label></p>
-<div class=bar><button class=btn data-off-save>Save PDF results</button></div>
 <div class=bar><button class=btn data-pub>Publish results and email</button><button class="btn soft" data-mail>Send remaining result emails</button></div><p role=status></p>`;
 const q=s=>c.querySelector(s),say=s=>q("[role=status]").textContent=s,fail=e=>say("Failed: "+(e.code||e.message));
 const count=async()=>{try{const[R,S]=await Promise.all([C("aimt_reg").get(),db().collection("exams").doc("n2").collection("sub").get()]);q("[data-count]").textContent=`Registered: ${R.docs.length} · Submitted: ${S.docs.length}`;return R}catch(e){q("[data-count]").textContent="Could not load. Publish the Firestore rules with your admin Gmail in them. ("+(e.code||e.message)+")"}};count();
 q("[data-save]").onclick=async()=>{try{const s=Date.parse(q("[type=datetime-local]").value+":00+05:30"),m=q("[type=url]").value.trim();if(!s)return say("Choose a start date and time.");if(m&&!/^https:\/\/script\.google\.com\/.+\/exec$/.test(m))return say("The email script URL must start with https://script.google.com/ and end with /exec.");await C("aimt_meta").doc("config").set({start:s,mail:m,site:location.origin+location.pathname});await loadCfg();say("Saved.");hub()}catch(e){fail(e)}};
-const box2=q("[data-off]"),keep=q("[data-off-save]");keep.disabled=true;
-getOff().then(l=>{box2.value=l.map(o=>[o.name,o.city,o.e,o.q,o.r,o.g].join(", ")).join("\n");keep.disabled=false}).catch(fail);
-keep.onclick=async()=>{try{const list=parseOff(box2.value);await C("aimt_meta").doc("offline").set({list});say(`Saved ${list.length} PDF student(s). Press Publish results to update the leaderboard.`)}catch(e){fail(e)}};
 q("[data-csv]").onclick=async()=>{const R=await count();if(!R)return;const K=["roll","name","email","phone","dob","city","state"],cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return`"${v.replace(/"/g,'""')}"`},a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+[K.join(","),...R.docs.map(d=>K.map(k=>cell(d.data()[k])).join(","))].join("\r\n")],{type:"text/csv"}));a.download="aimt-registrations.csv";a.click()};
 const send=async()=>{say("Sending result emails… keep this window open.");for(;;){const m=await mail("results");if(!m.ok)return say("Emails not sent: "+m.error);if(!m.left)return say(`Done. ${m.sent} email(s) sent now. Nothing left to send.`);if(!m.sent)return say(`${m.left} email(s) still waiting. Gmail's daily limit is reached; press "Send remaining result emails" tomorrow.`);say(`Sent ${m.sent}, ${m.left} left…`)}};
 q("[data-pub]").onclick=async e=>{if(Date.now()<close()&&!confirm("The exam window is still open. Publish now anyway?"))return;e.target.disabled=true;try{const n=await publish(say);hub();say(n+" results published.");await send()}catch(err){fail(err)}e.target.disabled=false};
@@ -978,14 +968,14 @@ return{register,card,begin,board,hub,admin,get close(){return close()}}})();
 const X=m=>firebase.firestore().collection("exams").doc(m),N={n1:"Niftale 1",n2:"Open Mock Test",u1:"UCEED Mock 1",u2:"UCEED Mock 2"},SEC=["English","GK","Maths","Reasoning"];
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`),txt=id=>document.getElementById(id).textContent.trim(),enc=s=>new TextEncoder().encode(s);
 async function dec(raw,b){const u=Uint8Array.from(atob(b),c=>c.charCodeAt(0)),k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.slice(0,12)},k,u.slice(12))))}
-let secret,box,timer,unsub=[],hubs=[],mode="u",ai,passed;
+let secret,box,timer,retry,unsub=[],hubs=[],mode="u",ai,passed;
 const LEVEL="Difficulty: Moderate to Difficult",DETAIL="English: Easy to Moderate. Quantitative: Difficult, with basic trigonometry. Reasoning: Easy to Moderate. GK and Current Affairs: Moderate to Difficult.";
 async function aiKey(){if(ai)return ai;const p=prompt("Enter the Open Mock key");if(!p)throw{message:"Mock key not entered"};const m=await crypto.subtle.importKey("raw",enc(p.trim().toUpperCase()),"PBKDF2",false,["deriveBits"]),b=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:enc("aimt-n2"),iterations:600000},m,256);try{return ai=await dec(b,txt("nift-n2k"))}catch(e){throw{message:"Wrong mock key"}}}
 const live=(m,d)=>d?.live??m==="n1",$=s=>box.querySelector(s);
 async function unlock(p){const h=await crypto.subtle.digest("SHA-256",enc("s"+p));for(const b of JSON.parse(txt("nift-s")))try{secret=await dec(h,b)}catch(e){}const u=await user();if(u&&secret)await firebase.firestore().collection("admins").doc(u.uid).set({k:p}).catch(()=>{})}
 async function user(){await Social.ready();const u=firebase.auth().currentUser;return u&&u.email?u:null}
 const off=()=>{unsub.forEach(f=>f());unsub=[]};
-function close(){clearInterval(timer);off();box?.remove();box=null}
+function close(){clearInterval(timer);clearTimeout(retry);off();box?.remove();box=null}
 function screen(h){if(!box){box=document.createElement("div");box.className="cbt";document.body.append(box)}box.innerHTML=h}
 function panel(t,h){screen(`<header><b>${t}</b><button id=x>Close</button></header><div class=q>${h}</div>`);$("#x").onclick=close}
 function result(a){const K=atob("MzEwMDIwMjIyMzAzMDAwMTIyMTEwMjMyMzEwMTExMzEyMzIyMjIyMDIzMjAwMDMxMTIyMzMxMjEwMDIxMzIyMTMxMzIyMTMwMjEyMzAwMTIyMDAwMDMzMDAyMTMxMTMwMTMyMw=="),Q=JSON.parse(txt("nift-n1")),S=SEC.map(()=>0);let right=0,wrong=0;
@@ -993,25 +983,25 @@ const rows=Q.map((q,i)=>{const v=a[i],done=v&&v!=="-",ok=done&&v===K[i];if(done)
 panel(N.n1+": your result",`<h2>${right-wrong*.25} / 100</h2><p>Correct ${right} · Wrong ${wrong} · Unattempted ${100-right-wrong}</p><ul>${SEC.map((n,i)=>`<li>${n}: ${S[i]}</li>`).join("")}</ul><h3>Answer review</h3>${rows}`)}
 async function open(m,friends){close();if(m==="n2"){const c=firebase.apps?.length&&firebase.auth().currentUser;if(!c||passed!==c.uid)return AIMT.begin();friends=0}const u=await user().catch(()=>0);if(u===0)return panel(N[m],"<p>Could not connect. Check your internet and try again.</p>");
 if(!u){panel(N[m],"<p>Sign in with Google to take this mock.</p><button id=g class=on>Sign in with Google</button>");$("#g").onclick=async()=>{await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());open(m,friends)};return}
-const old=await X(m).collection("sub").doc(u.uid).get();if(old.exists)return m==="n1"?result(old.data().a):panel(N[m],"<p>You have already submitted this mock.</p>");
+let old;try{old=await X(m).collection("sub").doc(u.uid).get()}catch(e){return panel(N[m],"<p>Could not load the mock. Check your internet and press Start mock again.</p>")}if(old.exists)return m==="n1"?result(old.data().a):panel(N[m],(m==="n2"?"<p>You have already submitted this mock. Results will be out soon. You will be informed by email.</p>":"<p>You have already submitted this mock.</p>"));
 friends?room(m,u):intro(m,u)}
 function room(m,u){panel(N[m]+": room","<p><input id=c placeholder='Room code' maxlength=6> <button id=j>Join room</button> <button id=n class=on>Create room</button></p><div id=l></div>");
 const join=async code=>{if(!/^[A-Z0-9]{6}$/.test(code))return $("#l").textContent="Enter the 6-character room code.";off();const r=X(m).collection("rooms").doc(code);await r.set({p:{[u.uid]:u.displayName||u.email.split("@")[0]}},{merge:true});
 let P={},on=false;const draw=()=>{$("#l").innerHTML=`<h3>Room code: ${code}</h3><p>Share this code with your friends.</p><ul>${Object.values(P).map(n=>`<li>${esc(n)}</li>`).join("")}</ul><button id=s class=on ${on?"":"disabled"}>${on?"Start test":"Waiting for the administrator to make this mock live"}</button>`;$("#s").onclick=()=>intro(m,u)};
 unsub.push(r.onSnapshot(s=>{P=s.data()?.p||{};draw()}),X(m).onSnapshot(s=>{on=live(m,s.data());draw()}))};
 $("#j").onclick=()=>join($("#c").value.trim().toUpperCase());$("#n").onclick=()=>join(Math.random().toString(36).slice(2,8).toUpperCase().padEnd(6,"X"))}
-async function intro(m,u){off();const d=(await X(m).get()).data();if(!live(m,d)&&!(m==="n2"&&localStorage.getItem("nift_ai1_"+u.uid)))return panel(N[m],"<p>This mock is locked.</p>");let Q;
+async function intro(m,u){off();let d;try{d=(await X(m).get()).data()}catch(e){return panel(N[m],"<p>Could not load the mock. Check your internet and press Start mock again.</p>")}if(!live(m,d)&&!(m==="n2"&&localStorage.getItem("nift_ai1_"+u.uid)))return panel(N[m],"<p>This mock is locked.</p>");let Q;
 try{Q=m==="n1"?JSON.parse(txt("nift-n1")):await dec(Uint8Array.from(d.k.match(/../g),x=>parseInt(x,16)),txt("nift-n2"))}catch(e){return panel(N[m],"<p>The paper could not be opened. Ask the administrator to make it live again.</p>")}
 panel(N[m]+": instructions",`<ul><li>100 questions, 100 marks, 120 minutes.</li><li>+1 for a correct answer, −0.25 for a wrong answer.</li><li>Sections: ${m==="n2"?"English (40), Quantitative Ability (20), Analytical and Logical Ability (15), GK and Current Affairs (25)":"English, GK, Maths, Reasoning"}.</li>${m==="n2"?`<li>${LEVEL}. ${DETAIL}</li>`:""}<li>Palette: grey = not visited, red = not answered, green = answered, purple = marked for review.</li></ul><label><input type=checkbox id=a> I have read the instructions.</label><p><button id=b class=on disabled>I am ready to begin</button></p>`);
 $("#a").onchange=e=>$("#b").disabled=!e.target.checked;$("#b").onclick=()=>test(m,u,Q)}
 function test(m,u,Q){const key=`nift_${m==="n2"?"ai1":m}_${u.uid}`;let s,busy=false,ended=false;try{s=JSON.parse(localStorage.getItem(key))}catch(e){}s=s||{a:{},v:{},m:{},i:0,end:m==="n2"?Math.min(Date.now()+72e5,AIMT.close):Date.now()+72e5};
 const save=()=>{try{localStorage.setItem(key,JSON.stringify(s))}catch(e){}},st=i=>s.m[i]?(s.a[i]!=null?4:3):s.a[i]!=null?2:s.v[i]?1:0,go=i=>{s.i=Math.max(0,Math.min(99,i));draw()};
-async function submit(){if(busy)return;busy=true;try{await X(m).collection("sub").doc(u.uid).set({name:u.displayName||"",email:u.email,a:Q.map((q,i)=>s.a[i]??"-").join(""),at:Date.now()});localStorage.removeItem(key);clearInterval(timer);if(m==="n1")return result(Q.map((q,i)=>s.a[i]??"-").join(""));panel(N[m],m==="n2"?"<p>Test submitted. The results and leaderboard will be announced after the exam closes, and you will get an email.</p>":"<p>Test submitted.</p>");if(m==="n2")AIMT.hub()}catch(e){busy=false;alert("Submission failed. Check your connection and press Submit again.")}}
+async function submit(){if(busy)return;busy=true;clearTimeout(retry);const ans=Q.map((q,i)=>s.a[i]??"-").join(""),ref=X(m).collection("sub").doc(u.uid),mark=(t,d)=>{const b=box&&$("[data-s]");if(b){b.textContent=t;b.disabled=d}},wait=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error("timed out")),15000))]);mark("Submitting…",true);try{try{await wait(ref.set({name:u.displayName||"",email:u.email,a:ans,at:Date.now()}))}catch(e){if(!(await wait(ref.get({source:"server"}))).exists)throw e}localStorage.removeItem(key);clearInterval(timer);if(m==="n1")return result(ans);panel(N[m],m==="n2"?"<p>Test submitted. Results will be out soon. You will be informed by email.</p>":"<p>Test submitted.</p>");if(m==="n2")AIMT.hub()}catch(e){busy=false;if(ended&&box){mark("Not sent. Retrying… keep this open",false);retry=setTimeout(submit,10000)}else{mark("Submit",false);alert("Submission failed. Check your connection and press Submit again.")}}}
 const clock=()=>{const t=Math.max(0,Math.round((s.end-Date.now())/1000)),c=box&&$("#t");if(c)c.textContent="Time left: "+[t/3600,t/60%60,t%60].map(x=>String(Math.floor(x)).padStart(2,"0")).join(":");if(!t&&!ended){ended=true;submit()}};
 function draw(){s.v[s.i]=1;save();const q=Q[s.i],c=[0,0,0,0,0];Q.forEach((_,i)=>c[st(i)]++);
 screen(`<header><b>Nift B.Des GAT: ${N[m]}</b><span>${esc(u.displayName||u.email)}</span><b id=t></b></header><nav>${[...new Set(Q.map(x=>x.s))].map(i=>`<button data-g=${Q.findIndex(x=>x.s===i)} class="${q.s===i?"on":""}">${SEC[i]}</button>`).join("")}</nav><main><div class=q><h3>Question ${s.i+1}</h3>${q.p?`<p class=pas>${esc(q.p)}</p>`:""}<p style="white-space:pre-line">${esc(q.t)}</p>${q.f?`<img src="${q.f}" alt="Question figure">`:""}${q.o.map((o,j)=>`<label><input type=radio name=o value=${j} ${s.a[s.i]===j?"checked":""}> ${esc(o)}</label>`).join("")}</div><aside><p>${["Not visited","Not answered","Answered","Marked","Answered and marked"].map((n,i)=>`<span class="k s${i}">${c[i]}</span> ${n}<br>`).join("")}</p><div class=pal>${Q.map((x,i)=>x.s===q.s?`<button data-g=${i} class=s${st(i)}>${i+1}</button>`:"").join("")}</div></aside></main><footer><button data-b>Back</button><button data-c>Clear response</button><button data-r>Mark for review & next</button><button data-n class=on>Save & next</button><button data-s>Submit</button></footer>`);
-box.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>go(+b.dataset.g));box.querySelectorAll("[name=o]").forEach(r=>r.onchange=()=>{s.a[s.i]=+r.value;save()});
-$("[data-b]").onclick=()=>go(s.i-1);$("[data-c]").onclick=()=>{delete s.a[s.i];draw()};$("[data-r]").onclick=()=>{s.m[s.i]=1;go(s.i+1)};$("[data-n]").onclick=()=>{delete s.m[s.i];go(s.i+1)};$("[data-s]").onclick=()=>{if(confirm(`Submit the test? Answered: ${Object.keys(s.a).length} of 100.`))submit()};clock()}
+box.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>go(+b.dataset.g));box.querySelectorAll("[name=o]").forEach(r=>r.onchange=()=>{if(Date.now()>=s.end)return;s.a[s.i]=+r.value;save()});
+$("[data-b]").onclick=()=>go(s.i-1);$("[data-c]").onclick=()=>{if(Date.now()>=s.end)return;delete s.a[s.i];draw()};$("[data-r]").onclick=()=>{s.m[s.i]=1;go(s.i+1)};$("[data-n]").onclick=()=>{delete s.m[s.i];go(s.i+1)};$("[data-s]").onclick=()=>{if(confirm(`Submit the test? Answered: ${Object.keys(s.a).length} of 100.`))submit()};clock()}
 clearInterval(timer);timer=setInterval(clock,1000);draw()}
 async function hub(){const uc=document.getElementById("uc");if(!uc)return;hubs.forEach(f=>f());hubs=[];
 uc.insertAdjacentHTML("beforebegin","<div class=btns id=ex><button class=btn data-e=u>UCEED</button><button class=btn data-e=n>Nift</button></div><div id=nf></div>");
