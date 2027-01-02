@@ -1300,4 +1300,97 @@ async function admin(parent){
  c.querySelector("button").onclick=()=>{const K=["roll","name","email","phone","dob","city","state"],cell=v=>{v=String(v??"");if(/^[=+\-@]/.test(v))v="'"+v;return`"${v.replace(/"/g,'""')}"`},a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+[K.join(","),...rows.map(r=>K.map(k=>cell(r[k])).join(","))].join("\r\n")],{type:"text/csv"}));a.download="niftale-registrations.csv";a.click()}}
 return{register,card,admin}})();
 </script>
+<style id="pg-style">
+.pg{margin:14px 0;text-align:left;color:var(--ink)}.pg h3{margin:0 0 4px}.pg p{margin:4px 0 10px}.pg small{color:var(--muted)}
+.pg-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px}
+.pg-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.pg-kpi b{display:block;font:600 1.6rem/1.2 var(--sans);font-variant-numeric:tabular-nums}
+.pg svg{display:block;width:100%;height:auto;font-family:var(--sans);fill:var(--ink)}.pg .scroll{overflow:auto;max-height:340px}.pg svg.spark{width:90px}
+</style>
+<script>
+/* progress charts: additive only, nothing above is changed */
+(()=>{
+const key=t=>new Date(t+198e5).toISOString().slice(0,10),last=(n,skip=0)=>Array.from({length:n},(_,i)=>key(Date.now()-(n-1-i+skip)*864e5));
+const short=d=>d.slice(8)+"/"+d.slice(5,7),sum=a=>a.reduce((x,y)=>x+y,0),pct=(a,b)=>b?Math.round(a/b*100):0;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`),ls=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}};
+const node=(cls,html)=>{const d=document.createElement("div");d.className=cls;d.innerHTML=html;return d};
+const VIO="var(--vio,#9a6fd0)";
+/* ten-day dot chart: dot height = how strong the day was */
+function dots(val,cuts,names,title){
+ const days=last(10),tier=days.map(d=>{const v=val(d);return v>=cuts[0]?0:v>=cuts[1]?1:v>0?2:-1}),Y=[20,70,120],B=184,uid="g"+Math.random().toString(36).slice(2,8);
+ let s=`<defs><linearGradient id="${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${VIO}"/><stop offset="1" style="stop-color:${VIO};stop-opacity:0"/></linearGradient></defs>`;
+ names.forEach((n,r)=>s+=`<text x="0" y="${Y[r]+4}" font-size="12">${n}</text><text x="470" y="${Y[r]+5}" font-size="14">${pct(tier.filter(t=>t===r).length,10)}%</text>`);
+ tier.forEach((t,i)=>{const x=104+i*37;if(t>=0)s+=`<rect x="${x-9}" y="${Y[t]}" width="18" height="${B-Y[t]-14}" fill="url(#${uid})"/>`;
+  Y.forEach(y=>s+=`<circle cx="${x}" cy="${y}" r="9" style="fill:${VIO};opacity:.18"/>`);
+  if(t>=0)s+=`<circle cx="${x}" cy="${Y[t]}" r="9"/><circle cx="${x}" cy="${B}" r="9" style="fill:${VIO}"/><path d="M${x-4} ${B}l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/>`;
+  else s+=`<circle cx="${x}" cy="${B}" r="8" fill="none" style="stroke:var(--line)" stroke-width="2"/>`;
+  s+=`<text transform="translate(${x+3} 230) rotate(-90)" font-size="9" style="fill:var(--muted)">${short(days[i])}</text>`});
+ s+=`<rect x="462" y="171" width="52" height="26" rx="13"/><text x="488" y="189" text-anchor="middle" font-size="13" style="fill:var(--bg)">${pct(tier.filter(t=>t>=0).length,10)}%</text>`;
+ return`<section class="card"><h3>${title}</h3><svg viewBox="0 0 518 236" role="img" aria-label="${title}">${s}</svg><small>Right side: share of the last 10 days at each level. The black figure is days active.</small></section>`}
+function line(days,vals,title,note){
+ const m=Math.max(1,...vals),pts=vals.map((v,i)=>`${10+i*500/(vals.length-1)},${150-v/m*125}`).join(" ");
+ return`<section class="card"><h3>${title}</h3><p><small>${note}</small></p><svg viewBox="0 0 520 175" role="img" aria-label="${title}"><polygon points="10,150 ${pts} 510,150" style="fill:${VIO};opacity:.18"/><polyline points="${pts}" fill="none" style="stroke:${VIO}" stroke-width="3"/><text x="10" y="17" font-size="12">${m}</text><text x="10" y="170" font-size="11">${short(days[0])}</text><text x="510" y="170" font-size="11" text-anchor="end">${short(days.at(-1))}</text></svg></section>`}
+const change=(a,b)=>b?`${a>=b?"up":"down"} ${Math.abs(pct(a-b,b))}%`:a?"new this week":"no activity yet";
+function report(log,secs,acc){
+ const solved=d=>(log[d]?.n||0)+(log[d]?.m||0),xp=d=>log[d]?.xp||0,mins=d=>Math.round((secs?.[d]||0)/60);
+ const hasLog=Object.keys(log).length>0,v=hasLog?solved:mins,val=hasLog?d=>solved(d)||((xp(d)||log[d]?.t)?1:0):mins,unit=hasLog?"questions":"minutes";
+ const now=last(7),prev=last(7,7),month=last(30),a=sum(now.map(v)),b=sum(prev.map(v)),act=now.filter(d=>val(d)>0).length,best=month.reduce((x,d)=>v(d)>v(x)?d:x,month[0]);
+ let run=0;const grow=month.map(d=>run+=hasLog?xp(d):mins(d));
+ const rated=acc.filter(x=>x[1]+x[2]>0).map(([n,o,w])=>[n,pct(o,o+w),o+w]),weak=[...rated].sort((x,y)=>x[1]-y[1])[0];
+ const tips=[`${a} ${unit} in the last 7 days, ${change(a,b)} compared with the 7 days before (${b}).`,`Active on ${act} of the last 7 days. ${act>=5?"The routine is consistent.":"Aim for at least 5 days a week."}`,v(best)?`Best day this month: ${short(best)} with ${v(best)} ${unit}.`:"No activity recorded this month yet.",weak?`Focus next on ${weak[0]}: ${weak[1]}% correct over ${weak[2]} questions.`:"Accuracy appears after some questions are answered."];
+ return`<section class="card"><h3>Progress analysis</h3><ul>${tips.map(t=>`<li>${t}</li>`).join("")}</ul></section><div class="pg-two">${hasLog?dots(val,[5,2],["Goal met","Steady","Light"],"Last 10 days"):dots(val,[30,10],["30+ min","10–29 min","Under 10"],"Last 10 days")}${line(month,grow,"30-day growth",hasLog?"Total XP earned, adding up day by day":"Total minutes on site, adding up day by day")}</div>${rated.length?`<section class="card"><h3>Accuracy by section</h3>${rated.map(([n,p,t])=>`<p>${n}: ${p}% <small>of ${t}</small><progress max="100" value="${p}" style="width:100%;accent-color:${VIO}"></progress></p>`).join("")}</section>`:""}`}
+const accuracy=r=>[["NAT",r?.nat],["MSQ / MCQ",r?.mq],["GK",r?.gk]].map(([n,x])=>[n,x?.ok.length||0,x?.no.length||0]);
+
+/* student: Stats page */
+function mine(){const r={nat:{ok:[],no:[]},mq:{ok:[],no:[]},gk:{ok:[],no:[]}};
+ for(const[k,v]of Object.entries(ls("natquest1").q||{}))v.done?r.nat.ok.push(k):v.miss&&r.nat.no.push(k);
+ for(const v of Object.values(ls("uceed-msq-quest-v1").solved||{}))(v==1?r.mq.ok:r.mq.no).push(1);
+ const g=ls("gk1");for(const k of new Set([...Object.keys(g.done||{}),...Object.keys(g.miss||{})]))(g.miss?.[k]?r.gk.no:r.gk.ok).push(k);return r}
+const app=document.getElementById("app");
+function student(){const m=app.querySelector("main.hub");if(location.hash!=="#stats"||!m||m.querySelector(".pg"))return;m.append(node("pg",report(Hub.snap().log||{},null,accuracy(mine()))))}
+new MutationObserver(student).observe(app,{childList:true});student();
+
+/* save join date and 30-day log so the admin can see them */
+let saved="";async function save(){try{await Social.ready();const u=firebase.auth().currentUser;if(!u||u.isAnonymous||!u.email)return;
+ const all=Hub.snap().log||{},hlog={};last(30).forEach(d=>all[d]&&(hlog[d]={xp:all[d].xp|0,n:all[d].n|0,m:all[d].m|0,t:all[d].t|0}));
+ const data={joined:Date.parse(u.metadata.creationTime),hlog},j=u.uid+JSON.stringify(data);if(j===saved)return;
+ await firebase.firestore().collection("stats").doc(u.uid).set(data,{merge:true});saved=j}catch(e){}}
+setTimeout(save,7000);setInterval(()=>{if(!document.hidden)save()},60000);
+
+/* admin */
+const col=n=>firebase.firestore().collection(n),docs=async n=>Object.fromEntries((await col(n).get()).docs.map(d=>[d.id,d.data()]));
+let cache,at=0,liveAt=0;
+async function load(){const t=Date.now();if(t-at>3e5){const[S,D]=await Promise.all(["stats","daily"].map(docs));cache={...cache,S,D};at=t;liveAt=0}if(t-liveAt>55000){cache.L=await docs("live");liveAt=t}return cache}
+addEventListener("click",e=>{if(e.target.textContent==="Refresh"&&e.target.closest(".adm"))at=0},true);
+async function overview(box){try{
+ const{S,D,L}=await load(),today=key(Date.now()),days=last(14),ids=Object.keys(S),ms=id=>L[id]?.at?.toMillis()||0;
+ const active=d=>new Set([...Object.keys(D).filter(id=>D[id].d?.[d]),...Object.keys(L).filter(id=>ms(id)&&key(ms(id))===d)]).size;
+ const joined=d=>ids.filter(id=>S[id].joined&&key(S[id].joined)===d).length;
+ const now=Object.keys(L).filter(id=>!L[id].off&&Date.now()-ms(id)<12e4).length;
+ const kpi=[["Active right now",now],["Active today",active(today)],["Joined today",joined(today)],["Total users (lifetime)",ids.length],["Hours today",(sum(Object.values(D).map(x=>x.d?.[today]||0))/3600).toFixed(1)],["Hours (lifetime)",(sum(Object.values(S).map(x=>x.secs||0))/3600).toFixed(1)]];
+ const week=(id,skip)=>Math.round(sum(last(7,skip).map(d=>D[id]?.d?.[d]||0))/60);
+ const rows=ids.map(id=>[id,S[id],week(id,0),week(id,7)]).sort((a,b)=>b[2]-a[2]);
+ const open=box.querySelector("details")?.open;
+ box.innerHTML=`<div class="pg-kpi">${kpi.map(([k,v])=>`<div class="card"><b>${v}</b><small>${k}</small></div>`).join("")}</div><div class="pg-two">${line(days,days.map(active),"Daily active users","Last 14 days")}${line(days,days.map(joined),"New users per day","Last 14 days")}</div><details class="card" ${open?"open":""}><summary>Student growth, this week against last week</summary><div class="scroll"><table><tr><th>Name</th><th>Level</th><th>This week</th><th>Last week</th><th>Change</th><th>10 days</th></tr>${rows.map(([id,s,a,b])=>{const v=last(10).map(d=>D[id]?.d?.[d]||0),m=Math.max(1,...v);return`<tr data-go="${esc(id)}" tabindex="0" style="cursor:pointer"><td>${esc(s.name||s.email)}</td><td>${esc(s.lv??"-")}</td><td>${a} min</td><td>${b} min</td><td>${change(a,b)}</td><td><svg class="spark" viewBox="0 0 90 24">${v.map((x,i)=>`<rect x="${i*9}" y="${23-x/m*22}" width="7" height="${1+x/m*22}" style="fill:${VIO}"/>`).join("")}</svg></td></tr>`}).join("")}</table></div></details>`;
+ box.querySelectorAll("[data-go]").forEach(tr=>{tr.onclick=()=>{const dlg=box.closest("dialog"),id=tr.dataset.go;[...dlg.querySelectorAll(":scope>.bar button")].find(x=>x.textContent==="All users")?.click();[...dlg.querySelectorAll("tr[data-uid]")].find(x=>x.dataset.uid===id)?.click()};tr.onkeydown=e=>{if(e.key==="Enter")tr.onclick()}})
+}catch(e){box.textContent="Could not load live figures ("+(e.code||e.message)+")."}}
+async function one(box,id){try{
+ const get=async n=>{try{return(await col(n).doc(id).get()).data()}catch(e){return null}};
+ const[s,u,d,r]=await Promise.all(["stats","users","daily","report"].map(get));let rep=null;try{rep=JSON.parse(r.j)}catch(e){}
+ box.innerHTML=report({...u?.log,...s?.hlog},d?.d,accuracy(rep))}catch(e){box.textContent="Could not load progress charts."}}
+document.querySelectorAll("body>dialog").forEach(dlg=>{new MutationObserver(()=>{
+ const stats=dlg.querySelector(":scope>.stats");
+ if(stats&&!dlg.querySelector(".pg-over")){const b=node("pg pg-over","<p>Loading live figures…</p>");stats.after(b);overview(b);const t=setInterval(()=>{if(!b.isConnected||!dlg.open)return clearInterval(t);overview(b)},60000)}
+ if(dlg.querySelector(":scope>.bar h2")?.textContent==="Student"){const row=dlg.querySelector(":scope>.card tr[data-uid]"),card=row?.closest(".card");
+  if(card&&!card.querySelector(".pg")){const b=node("pg","<p>Loading charts…</p>");card.querySelector(":scope>h3").before(b);one(b,row.dataset.uid)}}
+}).observe(dlg,{childList:true,subtree:true})})})();
+</script>
+<script>
+/* WhatsApp community links: home button and footer */
+(()=>{const app=document.getElementById("app"),url="https://chat.whatsapp.com/Iy0vpuOxpfcCEbd45Z8BBr";
+const link=(cls,text)=>{const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.className=cls;a.textContent=text;return a};
+function home(){const m=app.querySelector("main.home");if(!m||m.querySelector(".wa-home"))return;const a=link("btn wa-home","Join our WhatsApp community");a.style.cssText="display:flex;justify-content:center;align-items:center;min-height:46px;margin:12px 0;text-decoration:none";const t=m.querySelector(".tabs");t?t.after(a):m.prepend(a)}
+new MutationObserver(home).observe(app,{childList:true,subtree:true});home();
+const foot=document.querySelector("body>footer")||document.body.appendChild(document.createElement("footer"));
+const p=document.createElement("p");p.style.cssText="text-align:center;margin:16px 0;padding-bottom:env(safe-area-inset-bottom,0px)";p.append(link("","Join our WhatsApp community"));p.firstChild.style.cssText="color:inherit;text-decoration:underline";foot.append(p)})();
+</script>
 </body></html>
